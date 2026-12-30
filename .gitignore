@@ -42,3 +42,6 @@ next-env.d.ts
 
 # raw drive download
 /public/medien/ec/
+
+# Private deployment certificates and account data
+/.deployment-private/
