@@ -1,0 +1,42 @@
+name: Build and deploy to Plesk
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plesk-production
+  cancel-in-progress: false
+
+jobs:
+  website:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build:plesk
+      - name: Save deployable website
+        uses: actions/upload-artifact@v4
+        with:
+          name: rfp-plesk-${{ github.sha }}
+          path: out/
+          retention-days: 7
+          compression-level: 0
+      - name: Deploy using verified FTPS
+        if: vars.PLESK_DEPLOY_ENABLED == 'true'
+        env:
+          PLESK_FTP_HOST: ${{ secrets.PLESK_FTP_HOST }}
+          PLESK_FTP_USER: ${{ secrets.PLESK_FTP_USER }}
+          PLESK_FTP_PASSWORD: ${{ secrets.PLESK_FTP_PASSWORD }}
+          PLESK_FTP_PORT: ${{ vars.PLESK_FTP_PORT || '21' }}
+          PLESK_FTP_DIRECTORY: ${{ vars.PLESK_FTP_DIRECTORY }}
+        run: python3 scripts/deploy-ftps.py
