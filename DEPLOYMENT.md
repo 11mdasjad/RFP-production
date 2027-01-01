@@ -2,8 +2,50 @@
 
 The existing server is Windows/IIS at `49.50.68.80`, managed at
 `https://datatech01.com:8443`. Its document root is `httpdocs`.
-The customer panel does not expose Node.js or Git deployment, so this project
-supports a static Next.js export for this hosting.
+The customer panel does not expose a Node.js runtime. Git is visible in the
+current panel, but a source checkout alone cannot serve this Next.js app on IIS;
+this project uses a static Next.js export for this hosting.
+
+## Incident investigation — 1 January 2027
+
+Direct HTTPS checks returned 403 for both domain names and 404 for
+`/deployment.json`. DNS still points to `49.50.68.80`. Plesk's `httpdocs`
+contained only `App_Data`, `.user.ini` and `web.config`, dated 31 December;
+the website files and the previously documented backup were absent from this
+subscription. The available evidence does not identify who or what removed them.
+
+**Restored:** the static website from commit
+`b9c7bd43c8367924bd08da6d6e5be0935c86a807` was rebuilt and published to
+`httpdocs` using the authenticated Plesk File Manager. The pre-repair configuration
+is preserved outside the public root at `/rfp-before-repair-20270101.zip`.
+The deployment archive remains private at
+`/rfp-staging-20270101/rfp-restore-20270101.zip`.
+Both apex and www passed HTTPS, commit-marker, homepage, service, gallery,
+CSS, JavaScript and HTTP 404 verification. Safari rendered the restored site.
+
+GitHub Actions run `52772869087` built successfully, but its FTPS deployment
+step was **skipped**. A green build therefore did not restore the website.
+There is no scheduled repeat trigger in this workflow: it runs on pushes to
+`main` or a manual dispatch.
+
+The FTPS endpoint now reaches TLS negotiation but fails certificate validation
+with a **self-signed certificate**. Provider-side FTPS configuration and valid
+hosting credentials are still required before enabling automatic upload.
+Do not disable certificate validation to work around this.
+
+The workflow now reports build-only mode explicitly and checks the live commit,
+HTML pages, CSS, JavaScript and missing-page status after an enabled deployment.
+Run the same check manually with `EXPECTED_COMMIT=<git-sha> npm run verify:plesk`.
+
+For environments where Turbopack cannot bind its build-worker port, use
+`npm run build:plesk -- --webpack`. This supported fallback successfully built
+all 226 pages during the investigation. Local builds now record the Git commit
+instead of the ambiguous `local` deployment marker.
+
+Validation: production build and TypeScript passed. The changed deployment
+scripts passed ESLint. Repository-wide lint still reports 6 pre-existing errors
+and 115 warnings in application components/contexts; these are separate from
+the missing-file hosting outage.
 
 ## Deployment status — 30 December 2026
 
@@ -37,7 +79,7 @@ imported but could not be bound successfully. A private local backup is kept in
 `.deployment-private/ssl-20261230/` with restricted permissions and is excluded
 from Git. Never upload this folder into `httpdocs` or an Actions artifact.
 
-### Remaining automatic-upload blocker
+### Original automatic-upload blocker (30 December)
 
 GitHub Actions builds and stores the artifact successfully. The production
 upload is still disabled. The hosting endpoint `datatech01.com:21` advertises
